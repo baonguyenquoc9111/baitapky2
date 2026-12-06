@@ -8,6 +8,11 @@
 
   <ItemGroup>
     <PackageReference Include="Npgsql" Version="11.0.0" />
+    <PackageReference Include="RabbitMQ.Client" Version="7.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Shared\Shared.csproj" />
   </ItemGroup>
 
 </Project>

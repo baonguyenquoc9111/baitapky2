@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Npgsql;
 using OrderApi.Models;
+using Shared;
 
 namespace OrderApi.Data;
 
@@ -36,6 +37,14 @@ public sealed class OrderStore(NpgsqlDataSource dataSource)
                 item_name TEXT NOT NULL,
                 quantity INTEGER NOT NULL CHECK (quantity > 0),
                 unit_price NUMERIC(10, 2) NOT NULL CHECK (unit_price >= 0)
+            );
+
+            CREATE TABLE IF NOT EXISTS outbox_messages (
+                id BIGSERIAL PRIMARY KEY,
+                event_type TEXT NOT NULL,
+                payload JSONB NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                published_at TIMESTAMPTZ
             );
 
             INSERT INTO menu_items (name, description, price)
@@ -140,6 +149,18 @@ public sealed class OrderStore(NpgsqlDataSource dataSource)
             itemCommand.Parameters.AddWithValue("quantity", item.Quantity);
             itemCommand.Parameters.AddWithValue("unitPrice", menuItem.Price);
             await itemCommand.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using (var outboxCommand = new NpgsqlCommand(
+            """
+            INSERT INTO outbox_messages (event_type, payload)
+            VALUES ('OrderPlaced', jsonb_build_object('orderId', @orderId));
+            """,
+            connection,
+            transaction))
+        {
+            outboxCommand.Parameters.AddWithValue("orderId", orderId);
+            await outboxCommand.ExecuteNonQueryAsync(cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
